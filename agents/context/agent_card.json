@@ -1,0 +1,8 @@
+{
+  "name": "context-agent",
+  "description": "Retrieves relevant evidence chunks and returns source citations.",
+  "url": "http://localhost:8103",
+  "capabilities": { "streaming": true },
+  "skills": [{ "id": "retrieve_evidence", "description": "Return evidence with citation identifiers" }],
+  "extensions": { "load": { "queue_depth": 0, "capacity": 1, "avg_latency_ms": 0 } }
+}

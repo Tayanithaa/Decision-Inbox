@@ -1,0 +1,8 @@
+{
+  "name": "action-agent",
+  "description": "Executes explicitly approved actions through narrow MCP tools.",
+  "url": "http://localhost:8105",
+  "capabilities": { "streaming": false },
+  "skills": [{ "id": "execute_approved_action", "description": "Execute a Guardian-approved action" }],
+  "extensions": { "load": { "queue_depth": 0, "capacity": 1, "avg_latency_ms": 0 } }
+}
