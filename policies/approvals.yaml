@@ -1,0 +1,17 @@
+# Informational policy for the later approval/action phase. No action runner exists yet.
+actions:
+  create_draft_reply:
+    risk: low
+    default: ask
+  add_commitment:
+    risk: low
+    default: ask
+  create_calendar_event:
+    risk: medium
+    default: ask
+  create_calendar_event_with_attendees:
+    risk: high
+    default: ask
+  send_or_delete_email:
+    risk: blocked
+    implemented: false
