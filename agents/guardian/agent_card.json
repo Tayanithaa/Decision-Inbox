@@ -1,0 +1,8 @@
+{
+  "name": "guardian-agent",
+  "description": "Scans untrusted inputs and outputs and enforces safety policy.",
+  "url": "http://localhost:8106",
+  "capabilities": { "streaming": false },
+  "skills": [{ "id": "inspect_content", "description": "Return allow, warn, or block verdicts" }],
+  "extensions": { "load": { "queue_depth": 0, "capacity": 1, "avg_latency_ms": 0 } }
+}

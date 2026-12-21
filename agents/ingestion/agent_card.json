@@ -1,0 +1,8 @@
+{
+  "name": "ingestion-agent",
+  "description": "Incrementally reads and normalizes messages through Gmail MCP.",
+  "url": "http://localhost:8101",
+  "capabilities": { "streaming": false },
+  "skills": [{ "id": "ingest_messages", "description": "Sync and normalize mailbox messages" }],
+  "extensions": { "load": { "queue_depth": 0, "capacity": 1, "avg_latency_ms": 0 } }
+}

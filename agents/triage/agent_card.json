@@ -1,0 +1,8 @@
+{
+  "name": "triage-agent",
+  "description": "Scores and ranks messages that may need the user's decision.",
+  "url": "http://localhost:8102",
+  "capabilities": { "streaming": false },
+  "skills": [{ "id": "rank_messages", "description": "Return a ranked list with scores and reasons" }],
+  "extensions": { "load": { "queue_depth": 0, "capacity": 1, "avg_latency_ms": 0 } }
+}
