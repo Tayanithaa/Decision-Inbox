@@ -1,0 +1,8 @@
+{
+  "name": "decision-agent",
+  "description": "Builds decision cards grounded in an email and cited evidence.",
+  "url": "http://localhost:8104",
+  "capabilities": { "streaming": true },
+  "skills": [{ "id": "build_decision_card", "description": "Return options, recommendation, confidence, and proposed actions" }],
+  "extensions": { "load": { "queue_depth": 0, "capacity": 1, "avg_latency_ms": 0 } }
+}

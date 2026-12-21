@@ -1,0 +1,12 @@
+services:
+  gateway:
+    build: .
+    ports:
+      - "8000:8000"
+    environment:
+      DECISION_INBOX_DB_PATH: /app/data/decision_inbox.sqlite3
+    volumes:
+      - decision-inbox-data:/app/data
+
+volumes:
+  decision-inbox-data:
