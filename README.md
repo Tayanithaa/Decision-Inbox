@@ -1,6 +1,6 @@
 # Decision Inbox
 
-Decision Inbox turns a busy inbox into a ranked feed of decisions. This repository starts with a runnable, local-first thin slice: synthetic demo email, deterministic triage, a persisted SQLite ranking, cursor pagination, a minimal web UI, and a strict rule that email is untrusted data.
+Decision Inbox turns a busy inbox into a ranked feed of decisions. It connects to a real Google account through user-consented OAuth, syncs Gmail incrementally, reads Calendar events, ranks messages locally, and stores the feed and action history in SQLite. Optional email briefs run through the configured Ollama service and cite exact source text. Email remains untrusted data.
 
 ## Run locally
 
@@ -11,12 +11,34 @@ cd C:\Projects\Decision-Inbox\Decision-Inbox
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
-uvicorn gateway.app:app --reload
+Copy-Item .env.example .env
+# Fill GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET in .env
+uvicorn gateway.app:app --reload --env-file .env
 ```
 
-Open [http://127.0.0.1:8000](http://127.0.0.1:8000), then choose **Load demo inbox**. The first page contains five ranked emails; **Next 10** reads the next stored ranks without rescoring.
+Open [http://localhost:8000](http://localhost:8000), connect the Google account, and choose **Sync Gmail**. The first page contains five ranked messages; **Show next 10** reads the next stored ranks without rescoring. **Load calendar** reads the next 30 days of events. Open an email card to view its source, request a local Ollama brief, or propose a draft reply or calendar event. The action queue shows the exact payload before approval.
 
-The demo uses synthetic data only. It does not connect to Gmail, send email, create drafts, access a calendar, or execute actions. The API has no send/delete/action execution endpoints.
+## Google OAuth setup
+
+1. In Google Cloud Console, create a project and enable the Gmail API and Google Calendar API.
+2. Configure the OAuth consent screen. While the app is in testing, add the Google account you intend to use as a test user.
+3. Create an OAuth client ID for a **Web application** and register this exact authorized redirect URI: `http://localhost:8000/auth/google/callback`.
+4. Put the client ID and secret in the local `.env` file. Do not send credentials in chat or commit them.
+5. Start the server and click **Connect Google**. Google requests Gmail read, Gmail draft creation, Calendar read, and Calendar event creation permissions. The OAuth token is stored locally under `data/`, which is git-ignored. If an existing token lacks the new write permissions, reconnect and grant them.
+
+The initial Gmail sync reads the configured `GMAIL_SYNC_QUERY` (defaults to `in:inbox`) and stores its history ID. Later syncs use Gmail history to fetch changed messages. Previously stored non-Gmail/legacy rows are not included in the live feed. Calendar reads default to the coming 30 days.
+
+Draft replies and calendar events are only created from an explicitly approved queue item. Gmail drafts are never sent. Calendar events use `sendUpdates=none`, so event creation does not send attendee invitations. Sending and deleting email are not supported. Each proposed, approved, rejected, and executed action is recorded in the local audit log.
+
+## Ollama setup
+
+Install and start Ollama locally, then pull the configured model:
+
+```powershell
+ollama pull llama3.2
+```
+
+The defaults in `.env.example` use `http://localhost:11434` and `llama3.2`. Change `OLLAMA_BASE_URL` or `OLLAMA_MODEL` in your local `.env` if needed. Email content is sent only to that configured Ollama endpoint for brief generation; the default is local. If Ollama is unavailable, the source email remains accessible and the brief endpoint returns an actionable error.
 
 ## Run tests
 
@@ -26,16 +48,26 @@ python -m pytest
 
 ## API
 
-- `POST /sync` loads and ranks the bundled synthetic inbox.
+- `GET /auth/status` reports whether OAuth is configured and connected.
+- `GET /auth/google/start` starts the Google OAuth consent flow.
+- `GET /auth/google/callback` completes OAuth and stores the token locally.
+- `POST /sync` incrementally syncs the connected Gmail inbox and ranks messages.
 - `GET /feed?cursor=0` returns the first five ranked items.
 - `GET /feed?cursor=5` returns the next ten.
 - `GET /cards/{message_id}` returns the source email as cited evidence.
+- `GET /cards/{message_id}/brief` returns a local Ollama brief with exact, source-verified quotes.
+- `GET /calendar/events` reads upcoming events from the primary calendar.
+- `GET /actions?status=proposed` lists actions awaiting approval.
+- `POST /actions` proposes a `draft_reply` or `calendar_event`.
+- `POST /actions/{id}/approve` records approval; `POST /actions/{id}/execute` performs the approved write.
+- `POST /actions/{id}/reject` rejects a proposal.
+- `GET /audit` returns the local action audit history.
 - `GET /health` reports service and database health.
 
-The feed reads rankings persisted during sync. A feed request never calls a model or recomputes scores.
+The feed reads rankings persisted during sync. A feed request never calls a model or recomputes scores. Ollama is called only when a brief is explicitly requested.
 
 ## Repository map
 
-The folders reflect the target architecture in the project specification. The gateway, ranking utility, schemas, demo dataset, UI, and focused tests form the current thin slice. Agents, orchestrator, MCP servers, RAG, approval policy, and evaluation harness are scaffolds for later phases; their presence does not imply live integrations.
+The folders reflect the target architecture in the project specification. The gateway, Google OAuth integration, ranking utility, local Ollama brief, approval-gated actions, schemas, UI, and focused tests form the current phase. Agents, orchestrator, MCP servers, RAG, and evaluation harness remain scaffolds; their presence does not imply live integrations.
 
 See [AGENTS.md](AGENTS.md) for safety and contribution rules and [eval/README.md](eval/README.md) for evaluation plans.

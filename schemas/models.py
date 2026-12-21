@@ -1,9 +1,9 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Literal
+from typing import Annotated, Literal, Union
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 
 class EmailMessage(BaseModel):
@@ -48,15 +48,97 @@ class FeedResponse(BaseModel):
 
 
 class SyncResponse(BaseModel):
-    source: Literal["demo"]
+    source: Literal["gmail"]
     imported: int
     ranked: int
     blocked: int
 
 
+class AuthStatus(BaseModel):
+    authenticated: bool
+    google_oauth_configured: bool
+    connected_email: str | None = None
+    granted_scopes: list[str] = Field(default_factory=list)
+    missing_scopes: list[str] = Field(default_factory=list)
+
+
+class CalendarEvent(BaseModel):
+    id: str
+    summary: str
+    start: datetime
+    end: datetime
+    all_day: bool = False
+    attendees: list[str] = Field(default_factory=list)
+    html_link: str | None = None
+
+
+class CalendarEventsResponse(BaseModel):
+    events: list[CalendarEvent]
+
+
+class DraftReplyProposal(BaseModel):
+    type: Literal["draft_reply"]
+    message_id: str
+    body: str = Field(min_length=1, max_length=20000)
+    subject: str | None = Field(default=None, max_length=500)
+
+
+class CalendarEventProposal(BaseModel):
+    type: Literal["calendar_event"]
+    title: str = Field(min_length=1, max_length=500)
+    start: datetime
+    end: datetime
+    attendees: list[str] = Field(default_factory=list, max_length=50)
+
+    @model_validator(mode="after")
+    def validate_time_range(self) -> "CalendarEventProposal":
+        if self.start.tzinfo is None or self.end.tzinfo is None:
+            raise ValueError("Calendar event start and end must include a timezone.")
+        if self.end <= self.start:
+            raise ValueError("Calendar event end must be after start.")
+        return self
+
+
+ActionProposal = Annotated[
+    Union[DraftReplyProposal, CalendarEventProposal],
+    Field(discriminator="type"),
+]
+
+
+class ActionRecord(BaseModel):
+    id: str
+    message_id: str | None = None
+    type: Literal["draft_reply", "calendar_event"]
+    risk: Literal["low", "medium", "high"]
+    status: Literal["proposed", "approved", "rejected", "executing", "executed", "failed"]
+    payload: dict[str, object]
+    guardian_verdict: Literal["allow", "block"]
+    result: dict[str, object] | None = None
+
+
+class ActionListResponse(BaseModel):
+    actions: list[ActionRecord]
+
+
 class Citation(BaseModel):
     source_id: str
     quote: str
+
+
+class OllamaAnalysis(BaseModel):
+    summary: str = Field(min_length=1, max_length=2000)
+    reply_needed: bool
+    action_items: list[str] = Field(default_factory=list, max_length=10)
+    due_dates: list[str] = Field(default_factory=list, max_length=10)
+    evidence: list[str] = Field(min_length=1, max_length=5)
+
+
+class MailBrief(BaseModel):
+    summary: str
+    reply_needed: bool
+    action_items: list[str]
+    due_dates: list[str]
+    citations: list[Citation]
 
 
 class DecisionCard(BaseModel):

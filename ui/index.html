@@ -10,13 +10,17 @@
     <main class="shell">
       <header class="topbar">
         <a class="brand" href="/">Decision<span>Inbox</span></a>
-        <span class="privacy">Local demo · synthetic data only</span>
+        <span id="connection" class="privacy">Checking Google connection…</span>
       </header>
       <section class="intro">
         <p class="eyebrow">YOUR DAY, DECIDED</p>
         <h1>Make room for<br><em>what matters.</em></h1>
-        <p class="lede">A ranked view of the emails that need your attention. Evidence stays attached; nothing is sent or changed for you.</p>
-        <button id="sync-button" class="primary">Load demo inbox <span aria-hidden="true">→</span></button>
+        <p class="lede">A ranked view of decisions in your inbox. Connect Google to sync your mail and read upcoming calendar events. No email is sent and no calendar changes are made.</p>
+        <div class="controls">
+          <button id="connect-button" class="secondary">Connect Google</button>
+          <button id="sync-button" class="primary" disabled>Sync Gmail <span aria-hidden="true">→</span></button>
+          <button id="calendar-button" class="secondary" disabled>Load calendar</button>
+        </div>
         <p id="status" class="status" role="status">Ready when you are.</p>
       </section>
       <section class="feed-section">
@@ -25,11 +29,24 @@
           <span id="count" class="count">0 items</span>
         </div>
         <div id="feed" class="feed">
-          <div class="empty">Load the synthetic inbox to see your ranked decisions.</div>
+          <div class="empty">Connect your Google account, then sync your inbox.</div>
         </div>
         <button id="next-button" class="next" hidden>Show next 10 <span aria-hidden="true">↓</span></button>
       </section>
-      <footer><span>DECISION INBOX</span><span>Human approval first · no email is ever sent</span></footer>
+      <section id="calendar-section" class="feed-section" hidden>
+        <div class="section-heading">
+          <div><p class="eyebrow">UPCOMING</p><h2>Your calendar</h2></div>
+        </div>
+        <div id="calendar" class="feed"></div>
+      </section>
+      <section id="actions-section" class="feed-section" hidden>
+        <div class="section-heading">
+          <div><p class="eyebrow">YOUR CONTROL</p><h2>Approval queue</h2></div>
+          <span id="actions-count" class="count"></span>
+        </div>
+        <div id="actions" class="feed"></div>
+      </section>
+      <footer><span>DECISION INBOX</span><span>Read-only Google access · no email is sent</span></footer>
     </main>
     <script src="/ui/app.js" defer></script>
   </body>

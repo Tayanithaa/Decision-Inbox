@@ -4,6 +4,7 @@ __pycache__/
 *.py[cod]
 .env
 data/
+*.token
 *.db
 *.sqlite
 *.sqlite3

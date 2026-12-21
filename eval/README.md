@@ -1,6 +1,6 @@
 # Evaluation
 
-This phase includes a small synthetic inbox at `demo_emails.json` for repeatable UI and API checks. It is not a labeled quality benchmark and must not be used to claim the specification's ranking target.
+The evaluation directory intentionally contains no real inbox exports. Use synthetic data for repeatable checks and keep any consented evaluation dataset private and out of source control.
 
 Planned evaluation work:
 

@@ -5,6 +5,11 @@ services:
       - "8000:8000"
     environment:
       DECISION_INBOX_DB_PATH: /app/data/decision_inbox.sqlite3
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      GOOGLE_REDIRECT_URI: ${GOOGLE_REDIRECT_URI:-http://localhost:8000/auth/google/callback}
+      GOOGLE_TOKEN_PATH: /app/data/google-token.json
+      GMAIL_SYNC_QUERY: ${GMAIL_SYNC_QUERY:-in:inbox}
     volumes:
       - decision-inbox-data:/app/data
 

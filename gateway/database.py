@@ -25,7 +25,8 @@ def initialize(connection: sqlite3.Connection) -> None:
             subject TEXT NOT NULL,
             body_text TEXT NOT NULL,
             received_at TEXT NOT NULL,
-            guardian_verdict TEXT NOT NULL
+            guardian_verdict TEXT NOT NULL,
+            source TEXT NOT NULL DEFAULT 'legacy'
         );
         CREATE TABLE IF NOT EXISTS rankings (
             message_id TEXT PRIMARY KEY REFERENCES messages(id) ON DELETE CASCADE,
@@ -35,6 +36,37 @@ def initialize(connection: sqlite3.Connection) -> None:
             rank INTEGER NOT NULL UNIQUE,
             computed_at TEXT NOT NULL
         );
+        CREATE TABLE IF NOT EXISTS sync_state (
+            key TEXT PRIMARY KEY,
+            value TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS actions (
+            id TEXT PRIMARY KEY,
+            message_id TEXT REFERENCES messages(id),
+            type TEXT NOT NULL,
+            risk TEXT NOT NULL,
+            status TEXT NOT NULL,
+            payload_json TEXT NOT NULL,
+            guardian_verdict TEXT NOT NULL,
+            approval_id TEXT,
+            result_json TEXT,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS audit_log (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            time TEXT NOT NULL,
+            actor TEXT NOT NULL,
+            event TEXT NOT NULL,
+            details_json TEXT NOT NULL
+        );
         """
     )
+    message_columns = {
+        row["name"] for row in connection.execute("PRAGMA table_info(messages)")
+    }
+    if "source" not in message_columns:
+        connection.execute(
+            "ALTER TABLE messages ADD COLUMN source TEXT NOT NULL DEFAULT 'legacy'"
+        )
     connection.commit()
