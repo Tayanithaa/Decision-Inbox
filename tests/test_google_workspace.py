@@ -1,6 +1,7 @@
 import base64
 import json
 from datetime import datetime, timezone
+from unittest.mock import Mock
 
 from integrations.google_workspace import (
     GoogleIntegrationError,
@@ -83,3 +84,30 @@ def test_workspace_requires_write_scope_before_creating_drafts(tmp_path) -> None
         assert "missing a required permission" in str(error)
     else:
         raise AssertionError("A read-only Gmail grant must not authorize draft creation")
+
+
+def test_new_gmail_draft_does_not_include_reply_thread_id(monkeypatch) -> None:
+    workspace = GoogleWorkspace()
+    credential_provider = Mock(return_value=object())
+    monkeypatch.setattr(workspace, "_credentials_with_scope", credential_provider)
+    gmail = Mock()
+    gmail.users.return_value.drafts.return_value.create.return_value.execute.return_value = {
+        "id": "draft-new"
+    }
+    monkeypatch.setattr("integrations.google_workspace.build", Mock(return_value=gmail))
+
+    draft_id = workspace.create_draft(
+        thread_id=None,
+        to="person@example.test",
+        subject="Hello",
+        body="A new message",
+        approval_id="approval-1",
+        approval_is_valid=lambda approval_id: approval_id == "approval-1",
+    )
+
+    draft_body = gmail.users.return_value.drafts.return_value.create.call_args.kwargs[
+        "body"
+    ]
+    assert draft_id == "draft-new"
+    assert "threadId" not in draft_body["message"]
+    credential_provider.assert_called_once()

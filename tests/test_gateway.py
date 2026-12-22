@@ -3,6 +3,7 @@ from datetime import datetime, timezone
 from typing import Any
 
 from fastapi.testclient import TestClient
+from oauthlib.oauth2 import InvalidGrantError
 
 from gateway.app import create_app
 from integrations.google_workspace import GmailInboxChanges
@@ -94,6 +95,12 @@ class FakeOllama:
         )
 
 
+class InvalidGrantFlow:
+    def fetch_token(self, authorization_response: str) -> None:
+        assert authorization_response
+        raise InvalidGrantError("authorization code rejected")
+
+
 def build_emails(count: int, include_hostile: bool = False) -> list[EmailMessage]:
     emails = [
         EmailMessage(
@@ -143,6 +150,20 @@ def test_sync_and_stored_feed_pagination(tmp_path) -> None:
     assert len(second_page.json()["items"]) == 10
     assert second_page.json()["items"][0]["rank"] == 6
     assert second_page.json()["next_cursor"] == 15
+
+
+def test_message_card_returns_full_mail_headers_and_body(tmp_path) -> None:
+    workspace = FakeGoogleWorkspace(tmp_path / "token.json", build_emails(1))
+    client = TestClient(create_app(tmp_path / "test.sqlite3", workspace))
+    client.post("/sync")
+
+    response = client.get("/cards/message-0")
+
+    assert response.status_code == 200
+    assert response.json()["sender"] == "sender0@example.test"
+    assert response.json()["recipients"] == ["user@example.test"]
+    assert response.json()["received_at"] == "2026-12-01T09:00:00Z"
+    assert response.json()["summary"] == "Could you approve this by Friday?"
 
 
 def test_guardian_blocked_email_is_not_in_feed_or_card(tmp_path) -> None:
@@ -216,6 +237,20 @@ def test_auth_status_reports_missing_google_write_permissions(tmp_path) -> None:
         "https://www.googleapis.com/auth/gmail.compose",
         "https://www.googleapis.com/auth/calendar.events",
     ]
+
+
+def test_oauth_callback_reports_safe_invalid_grant_hint(tmp_path) -> None:
+    workspace = FakeGoogleWorkspace(tmp_path / "token.json", [])
+    client = TestClient(create_app(tmp_path / "test.sqlite3", workspace))
+    client.app.state.oauth_flows["state-1"] = InvalidGrantFlow()
+
+    response = client.get(
+        "/auth/google/callback?state=state-1&code=one-time-code"
+    )
+
+    assert response.status_code == 502
+    assert "GOOGLE_REDIRECT_URI" in response.json()["detail"]
+    assert "authorization code rejected" not in response.text
 
 
 def test_page_size_is_fixed_by_cursor(tmp_path) -> None:
@@ -318,6 +353,57 @@ def test_draft_creation_requires_approval_and_records_audit(tmp_path) -> None:
         "action.approved",
         "action.executed",
     ]
+
+
+def test_new_email_draft_requires_approval_and_is_not_sent(tmp_path) -> None:
+    workspace = FakeGoogleWorkspace(tmp_path / "token.json", [])
+    client = TestClient(create_app(tmp_path / "test.sqlite3", workspace))
+
+    proposal = client.post(
+        "/actions",
+        json={
+            "type": "email_draft",
+            "to": "colleague@example.test",
+            "subject": "Project update",
+            "body": "The project is on track.",
+        },
+    )
+    assert proposal.status_code == 201
+    assert proposal.json()["type"] == "email_draft"
+    action_id = proposal.json()["id"]
+    assert client.post(f"/actions/{action_id}/execute").status_code == 409
+    assert workspace.created_drafts == []
+
+    assert client.post(f"/actions/{action_id}/approve").status_code == 200
+    executed = client.post(f"/actions/{action_id}/execute")
+
+    assert executed.status_code == 200
+    assert executed.json()["status"] == "executed"
+    assert workspace.created_drafts == [
+        {
+            "thread_id": None,
+            "to": "colleague@example.test",
+            "subject": "Project update",
+            "body": "The project is on track.",
+        }
+    ]
+
+
+def test_new_email_draft_rejects_invalid_recipient(tmp_path) -> None:
+    workspace = FakeGoogleWorkspace(tmp_path / "token.json", [])
+    client = TestClient(create_app(tmp_path / "test.sqlite3", workspace))
+
+    response = client.post(
+        "/actions",
+        json={
+            "type": "email_draft",
+            "to": "not-an-address",
+            "subject": "Project update",
+            "body": "The project is on track.",
+        },
+    )
+
+    assert response.status_code == 422
 
 
 def test_calendar_event_proposal_requires_explicit_approval(tmp_path) -> None:

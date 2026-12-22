@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import os
 import re
 import sqlite3
@@ -32,6 +33,7 @@ from schemas.models import (
     PriorityScore,
     SyncResponse,
     DraftReplyProposal,
+    EmailDraftProposal,
 )
 from integrations.google_workspace import (
     REQUESTED_SCOPES,
@@ -48,6 +50,7 @@ from tools.priority_score import priority_score
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_DB_PATH = PROJECT_ROOT / "data" / "decision_inbox.sqlite3"
 _EMAIL_ADDRESS_PATTERN = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+logger = logging.getLogger(__name__)
 
 
 def _is_email_address(value: str) -> bool:
@@ -86,6 +89,32 @@ def _write_audit(
             event,
             json.dumps(details),
         ),
+    )
+
+
+def _oauth_failure_detail(error: Exception) -> str:
+    if isinstance(error, OAuth2Error):
+        error_code = getattr(error, "error", None)
+        if error_code == "invalid_client":
+            return (
+                "Google rejected the OAuth client. Check that GOOGLE_CLIENT_ID and "
+                "GOOGLE_CLIENT_SECRET belong to the same Web application client."
+            )
+        if error_code == "invalid_grant":
+            return (
+                "Google rejected the authorization code. Check that GOOGLE_REDIRECT_URI "
+                "exactly matches the registered callback, then start Connect Google again."
+            )
+        if isinstance(error_code, str) and re.fullmatch(r"[a-zA-Z0-9_-]{1,64}", error_code):
+            return f"Google rejected the OAuth token exchange ({error_code})."
+    if isinstance(error, RequestException) and error.response is not None:
+        return (
+            "Google's token endpoint returned HTTP "
+            f"{error.response.status_code}. Check the OAuth client credentials and callback URI."
+        )
+    return (
+        "Google authorization failed during token exchange. Check the server log, "
+        "OAuth client credentials, and exact callback URI."
     )
 
 
@@ -129,7 +158,7 @@ class GoogleWorkspaceProvider(Protocol):
 
     def create_draft(
         self,
-        thread_id: str,
+        thread_id: str | None,
         to: str,
         subject: str,
         body: str,
@@ -164,7 +193,10 @@ def create_app(
     brief_provider = ollama_client or OllamaClient()
     app = FastAPI(
         title="Decision Inbox",
-        description="Local-first inbox feed with Gmail and Calendar read access.",
+        description=(
+            "Local-first inbox feed with full Gmail messages and approval-gated "
+            "Gmail draft and Calendar event creation."
+        ),
         version="0.2.0",
     )
     app.state.database = connection
@@ -363,9 +395,29 @@ def create_app(
             raise HTTPException(status_code=400, detail="Google authorization was not completed.")
         try:
             flow.fetch_token(authorization_response=str(request.url))
-            google_workspace.save_credentials(flow.credentials)
         except (OAuth2Error, RequestException, OSError, ValueError) as oauth_error:
-            raise HTTPException(status_code=502, detail="Google authorization failed.") from oauth_error
+            logger.warning(
+                "Google OAuth token exchange failed (%s)",
+                type(oauth_error).__name__,
+            )
+            raise HTTPException(
+                status_code=502,
+                detail=_oauth_failure_detail(oauth_error),
+            ) from oauth_error
+        try:
+            google_workspace.save_credentials(flow.credentials)
+        except OSError as save_error:
+            logger.error(
+                "Google OAuth succeeded but token persistence failed (%s)",
+                type(save_error).__name__,
+            )
+            raise HTTPException(
+                status_code=500,
+                detail=(
+                    "Google authorized successfully, but the token could not be saved. "
+                    "Check GOOGLE_TOKEN_PATH and its folder permissions."
+                ),
+            ) from save_error
         return RedirectResponse("/", status_code=303)
 
     @app.get("/calendar/events", response_model=CalendarEventsResponse)
@@ -454,6 +506,25 @@ def create_app(
             action_type = "draft_reply"
             risk = "low"
             content_to_scan = f"{subject}\n{proposal.body}"
+        elif isinstance(proposal, EmailDraftProposal):
+            if not _is_email_address(proposal.to):
+                raise HTTPException(
+                    status_code=422, detail="Enter a valid recipient email address."
+                )
+            if "\r" in proposal.subject or "\n" in proposal.subject:
+                raise HTTPException(
+                    status_code=422, detail="Email subject must be a single line."
+                )
+            payload = {
+                "thread_id": None,
+                "to": proposal.to,
+                "subject": proposal.subject,
+                "body": proposal.body,
+            }
+            message_id = None
+            action_type = "email_draft"
+            risk = "low"
+            content_to_scan = f"{proposal.subject}\n{proposal.body}"
         else:
             if any(
                 not _is_email_address(attendee)
@@ -598,7 +669,7 @@ def create_app(
             return approved is not None
 
         try:
-            if row["type"] == "draft_reply":
+            if row["type"] in {"draft_reply", "email_draft"}:
                 resource_id = google_workspace.create_draft(
                     thread_id=payload["thread_id"],
                     to=payload["to"],
@@ -746,7 +817,8 @@ def create_app(
     def get_card(message_id: str) -> DecisionCard:
         row = connection.execute(
             """
-            SELECT id, subject, body_text, guardian_verdict
+            SELECT id, sender, recipients, subject, body_text, received_at,
+                   guardian_verdict
             FROM messages WHERE id = ? AND source = 'gmail'
             """,
             (message_id,),
@@ -760,6 +832,9 @@ def create_app(
             title=row["subject"],
             status="ready",
             summary=row["body_text"],
+            sender=row["sender"],
+            recipients=json.loads(row["recipients"]),
+            received_at=row["received_at"],
             citations=[{"source_id": row["id"], "quote": row["body_text"]}],
         )
 

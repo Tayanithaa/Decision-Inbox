@@ -83,6 +83,13 @@ class DraftReplyProposal(BaseModel):
     subject: str | None = Field(default=None, max_length=500)
 
 
+class EmailDraftProposal(BaseModel):
+    type: Literal["email_draft"]
+    to: str = Field(min_length=3, max_length=320)
+    subject: str = Field(min_length=1, max_length=500)
+    body: str = Field(min_length=1, max_length=20000)
+
+
 class CalendarEventProposal(BaseModel):
     type: Literal["calendar_event"]
     title: str = Field(min_length=1, max_length=500)
@@ -100,7 +107,7 @@ class CalendarEventProposal(BaseModel):
 
 
 ActionProposal = Annotated[
-    Union[DraftReplyProposal, CalendarEventProposal],
+    Union[DraftReplyProposal, EmailDraftProposal, CalendarEventProposal],
     Field(discriminator="type"),
 ]
 
@@ -108,7 +115,7 @@ ActionProposal = Annotated[
 class ActionRecord(BaseModel):
     id: str
     message_id: str | None = None
-    type: Literal["draft_reply", "calendar_event"]
+    type: Literal["draft_reply", "email_draft", "calendar_event"]
     risk: Literal["low", "medium", "high"]
     status: Literal["proposed", "approved", "rejected", "executing", "executed", "failed"]
     payload: dict[str, object]
@@ -130,7 +137,7 @@ class OllamaAnalysis(BaseModel):
     reply_needed: bool
     action_items: list[str] = Field(default_factory=list, max_length=10)
     due_dates: list[str] = Field(default_factory=list, max_length=10)
-    evidence: list[str] = Field(min_length=1, max_length=5)
+    evidence_indices: list[int] = Field(min_length=1, max_length=5)
 
 
 class MailBrief(BaseModel):
@@ -146,6 +153,9 @@ class DecisionCard(BaseModel):
     title: str
     status: Literal["ready"]
     summary: str
+    sender: str
+    recipients: list[str]
+    received_at: datetime
     citations: list[Citation]
 
 

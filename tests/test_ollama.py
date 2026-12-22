@@ -29,13 +29,13 @@ def build_email() -> EmailMessage:
     )
 
 
-def ollama_response(evidence: list[str]) -> dict[str, object]:
+def ollama_response(evidence: list[int]) -> dict[str, object]:
     analysis = {
         "summary": "Review and reply by Friday.",
         "reply_needed": True,
         "action_items": ["Review"],
         "due_dates": ["Friday"],
-        "evidence": evidence,
+        "evidence_indices": evidence,
     }
     return {"message": {"content": json.dumps(analysis)}}
 
@@ -46,12 +46,12 @@ def test_ollama_brief_requires_exact_source_evidence() -> None:
     client.model = "llama3.2"
     with patch(
         "integrations.ollama.urlopen",
-        return_value=nullcontext(FakeResponse(ollama_response(["reply by Friday"]))),
+        return_value=nullcontext(FakeResponse(ollama_response([1]))),
     ):
         brief = client.create_brief(build_email())
 
     assert brief.summary == "Review and reply by Friday."
-    assert brief.citations[0].quote == "reply by Friday"
+    assert brief.citations[0].quote == "Please review and reply by Friday."
 
 
 def test_ollama_brief_rejects_unverifiable_evidence() -> None:
@@ -61,10 +61,10 @@ def test_ollama_brief_rejects_unverifiable_evidence() -> None:
     with patch(
         "integrations.ollama.urlopen",
         return_value=nullcontext(
-            FakeResponse(ollama_response(["The user approved this"]))
+            FakeResponse(ollama_response([99]))
         ),
     ):
-        with pytest.raises(OllamaIntegrationError, match="does not exactly match"):
+        with pytest.raises(OllamaIntegrationError, match="reference that does not exist"):
             client.create_brief(build_email())
 
 

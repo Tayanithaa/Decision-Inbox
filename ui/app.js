@@ -5,12 +5,15 @@ const nextButton = document.querySelector("#next-button");
 const syncButton = document.querySelector("#sync-button");
 const connectButton = document.querySelector("#connect-button");
 const calendarButton = document.querySelector("#calendar-button");
+const composeButton = document.querySelector("#compose-button");
+const eventProposalButton = document.querySelector("#event-proposal-button");
 const connectionElement = document.querySelector("#connection");
 const calendarSection = document.querySelector("#calendar-section");
 const calendarElement = document.querySelector("#calendar");
 const actionsSection = document.querySelector("#actions-section");
 const actionsElement = document.querySelector("#actions");
 const actionsCountElement = document.querySelector("#actions-count");
+let canWriteGoogle = false;
 let nextCursor = null;
 let shownCount = 0;
 
@@ -29,10 +32,14 @@ function renderItems(items, append) {
     title.href = "#";
     title.dataset.message = item.message_id;
     title.textContent = item.title;
+    const openMessage = document.createElement("button");
+    openMessage.className = "open-message";
+    openMessage.dataset.message = item.message_id;
+    openMessage.textContent = "Open full email →";
     const reason = document.createElement("p");
     reason.className = "reason";
     reason.textContent = item.reason;
-    content.append(title, reason);
+    content.append(title, openMessage, reason);
 
     const score = document.createElement("span");
     score.className = "score";
@@ -77,6 +84,118 @@ function appendLabelledInput(parent, labelText, type, placeholder) {
   return input;
 }
 
+function createDialog(titleText, descriptionText) {
+  const dialog = document.createElement("dialog");
+  const closeButton = document.createElement("button");
+  closeButton.className = "close";
+  closeButton.setAttribute("aria-label", "Close");
+  closeButton.textContent = "×";
+  const heading = document.createElement("h3");
+  heading.textContent = titleText;
+  const description = document.createElement("p");
+  description.className = "reason";
+  description.textContent = descriptionText;
+  dialog.append(closeButton, heading, description);
+  closeButton.addEventListener("click", () => dialog.close());
+  dialog.addEventListener("close", () => dialog.remove());
+  document.body.append(dialog);
+  dialog.showModal();
+  return dialog;
+}
+
+function openComposeDialog() {
+  const dialog = createDialog(
+    "Write a new email",
+    "This will be saved as a Gmail draft after you review and approve it. It will not be sent.",
+  );
+  const to = appendLabelledInput(dialog, "To", "email", "person@example.com");
+  const subject = appendLabelledInput(dialog, "Subject", "text", "Email subject");
+  const bodyLabel = document.createElement("label");
+  bodyLabel.textContent = "Message";
+  const body = document.createElement("textarea");
+  body.placeholder = "Write your email…";
+  bodyLabel.append(body);
+  dialog.append(bodyLabel);
+  const error = document.createElement("p");
+  error.className = "form-error";
+  error.setAttribute("role", "alert");
+  const queueButton = document.createElement("button");
+  queueButton.className = "primary";
+  queueButton.textContent = "Review draft";
+  dialog.append(error, queueButton);
+  queueButton.addEventListener("click", async () => {
+    error.textContent = "";
+    if (!to.value.trim() || !subject.value.trim() || !body.value.trim()) {
+      error.textContent = "Enter a recipient, subject, and message.";
+      return;
+    }
+    queueButton.disabled = true;
+    try {
+      await proposeAction({
+        type: "email_draft",
+        to: to.value.trim(),
+        subject: subject.value.trim(),
+        body: body.value,
+      });
+      statusElement.textContent = "Email draft is in the approval queue; nothing has been sent.";
+      dialog.close();
+    } catch (requestError) {
+      error.textContent = requestError.message;
+    } finally {
+      queueButton.disabled = false;
+    }
+  });
+}
+
+function openEventDialog() {
+  const dialog = createDialog(
+    "Plan a calendar event",
+    "Review the event details in the approval queue before it is added to Google Calendar. Invitations are not sent.",
+  );
+  const title = appendLabelledInput(dialog, "Event title", "text", "Project discussion");
+  const start = appendLabelledInput(dialog, "Start", "datetime-local", "");
+  const end = appendLabelledInput(dialog, "End", "datetime-local", "");
+  const attendees = appendLabelledInput(
+    dialog,
+    "Attendees (comma-separated, optional)",
+    "text",
+    "person@example.com",
+  );
+  const error = document.createElement("p");
+  error.className = "form-error";
+  error.setAttribute("role", "alert");
+  const queueButton = document.createElement("button");
+  queueButton.className = "primary";
+  queueButton.textContent = "Review event";
+  dialog.append(error, queueButton);
+  queueButton.addEventListener("click", async () => {
+    error.textContent = "";
+    if (!title.value.trim() || !start.value || !end.value) {
+      error.textContent = "Enter a title and choose both start and end times.";
+      return;
+    }
+    queueButton.disabled = true;
+    try {
+      await proposeAction({
+        type: "calendar_event",
+        title: title.value.trim(),
+        start: new Date(start.value).toISOString(),
+        end: new Date(end.value).toISOString(),
+        attendees: attendees.value
+          .split(",")
+          .map((attendee) => attendee.trim())
+          .filter(Boolean),
+      });
+      statusElement.textContent = "Calendar event is in the approval queue.";
+      dialog.close();
+    } catch (requestError) {
+      error.textContent = requestError.message;
+    } finally {
+      queueButton.disabled = false;
+    }
+  });
+}
+
 function addActionForms(dialog, card) {
   const draftHeading = document.createElement("h4");
   draftHeading.textContent = "Propose a reply draft";
@@ -87,25 +206,10 @@ function addActionForms(dialog, card) {
   draftButton.textContent = "Add draft to approval queue";
   dialog.append(draftHeading, draftBody, draftButton);
 
-  const eventHeading = document.createElement("h4");
-  eventHeading.textContent = "Propose a calendar event";
-  dialog.append(eventHeading);
-  const eventTitle = appendLabelledInput(dialog, "Event title", "text", "Project discussion");
-  const eventStart = appendLabelledInput(dialog, "Start", "datetime-local", "");
-  const eventEnd = appendLabelledInput(dialog, "End", "datetime-local", "");
-  const eventAttendees = appendLabelledInput(
-    dialog,
-    "Attendees (comma-separated, optional)",
-    "text",
-    "name@example.com",
-  );
-  const eventButton = document.createElement("button");
-  eventButton.className = "secondary";
-  eventButton.textContent = "Add event to approval queue";
   const formError = document.createElement("p");
   formError.className = "form-error";
   formError.setAttribute("role", "alert");
-  dialog.append(eventButton, formError);
+  dialog.append(formError);
 
   draftButton.addEventListener("click", async () => {
     try {
@@ -114,29 +218,7 @@ function addActionForms(dialog, card) {
         message_id: card.message_id,
         body: draftBody.value,
       });
-      statusElement.textContent = "Draft proposal added. Review it in the approval queue.";
-      dialog.close();
-    } catch (error) {
-      formError.textContent = error.message;
-    }
-  });
-
-  eventButton.addEventListener("click", async () => {
-    try {
-      if (!eventStart.value || !eventEnd.value) {
-        throw new Error("Choose both a start and end time.");
-      }
-      await proposeAction({
-        type: "calendar_event",
-        title: eventTitle.value,
-        start: new Date(eventStart.value).toISOString(),
-        end: new Date(eventEnd.value).toISOString(),
-        attendees: eventAttendees.value
-          .split(",")
-          .map((attendee) => attendee.trim())
-          .filter(Boolean),
-      });
-      statusElement.textContent = "Calendar proposal added. Review its details in the approval queue.";
+      statusElement.textContent = "Reply draft is in the approval queue; nothing has been sent.";
       dialog.close();
     } catch (error) {
       formError.textContent = error.message;
@@ -158,8 +240,14 @@ async function refreshApprovalQueue() {
   ]);
   const actions = [...proposed.actions, ...approved.actions];
   actionsElement.replaceChildren();
-  actionsSection.hidden = actions.length === 0;
   actionsCountElement.textContent = `${actions.length} awaiting action`;
+  if (!actions.length) {
+    const empty = document.createElement("div");
+    empty.className = "empty";
+    empty.textContent = "Drafts and calendar events you propose will appear here for approval.";
+    actionsElement.append(empty);
+    return;
+  }
   for (const action of actions) {
     const row = document.createElement("article");
     row.className = "item action-row";
@@ -168,10 +256,12 @@ async function refreshApprovalQueue() {
     title.className = "item-title";
     title.textContent = action.type === "draft_reply"
       ? "Create Gmail draft reply"
-      : `Create calendar event: ${action.payload.title}`;
+      : action.type === "email_draft"
+        ? "Create new Gmail draft"
+        : `Create calendar event: ${action.payload.title}`;
     const reason = document.createElement("p");
     reason.className = "reason";
-    reason.textContent = action.type === "draft_reply"
+    reason.textContent = action.type === "draft_reply" || action.type === "email_draft"
       ? `To: ${action.payload.to} · Subject: ${action.payload.subject} · Risk: ${action.risk}\n${action.payload.body}`
       : `When: ${new Date(action.payload.start).toLocaleString()} – ${new Date(action.payload.end).toLocaleString()}\nRisk: ${action.risk}${action.payload.attendees.length ? ` · Attendees: ${action.payload.attendees.join(", ")}` : ""}`;
     details.append(title, reason);
@@ -300,7 +390,7 @@ actionsElement.addEventListener("click", async (event) => {
         throw new Error(error.detail || "Action was approved but could not be created.");
       }
       const executed = await executeResponse.json();
-      statusElement.textContent = executed.type === "draft_reply"
+      statusElement.textContent = executed.type !== "calendar_event"
         ? `Draft created in Gmail (${executed.result.draft_id}). It has not been sent.`
         : `Calendar event created (${executed.result.event_id}).`;
     } else if (button.dataset.execute) {
@@ -345,6 +435,13 @@ async function updateGoogleConnection() {
       connectButton.textContent = "Reconnect Google";
       syncButton.disabled = false;
       calendarButton.disabled = false;
+      canWriteGoogle = state.missing_scopes.length === 0;
+      composeButton.disabled = !canWriteGoogle;
+      eventProposalButton.disabled = !canWriteGoogle;
+      composeButton.title = canWriteGoogle
+        ? "Prepare a Gmail draft for approval"
+        : "Reconnect Google and grant Gmail draft and Calendar event permissions";
+      eventProposalButton.title = composeButton.title;
       if (state.missing_scopes.length) {
         connectionElement.textContent = "Reconnect to grant requested permissions";
         statusElement.textContent = "Reconnect Google to grant Gmail draft and Calendar event permissions.";
@@ -355,6 +452,9 @@ async function updateGoogleConnection() {
     } else {
       connectionElement.textContent = "Google not connected";
       connectButton.disabled = false;
+      canWriteGoogle = false;
+      composeButton.disabled = true;
+      eventProposalButton.disabled = true;
       statusElement.textContent = "Connect a Google account to continue.";
     }
   } catch (error) {
@@ -362,6 +462,14 @@ async function updateGoogleConnection() {
     statusElement.textContent = error.message;
   }
 }
+
+composeButton.addEventListener("click", () => {
+  if (canWriteGoogle) openComposeDialog();
+});
+
+eventProposalButton.addEventListener("click", () => {
+  if (canWriteGoogle) openEventDialog();
+});
 
 updateGoogleConnection();
 
@@ -380,15 +488,25 @@ feedElement.addEventListener("click", async (event) => {
     closeButton.textContent = "×";
     const label = document.createElement("p");
     label.className = "eyebrow";
-    label.textContent = `SOURCE EMAIL · ${card.message_id}`;
+    label.textContent = `FULL EMAIL · ${card.message_id}`;
     const heading = document.createElement("h3");
     heading.textContent = card.title;
+    const metadata = document.createElement("div");
+    metadata.className = "email-metadata";
+    const sender = document.createElement("p");
+    sender.textContent = `From: ${card.sender}`;
+    const recipients = document.createElement("p");
+    recipients.textContent = `To: ${card.recipients.join(", ") || "Not specified"}`;
+    const received = document.createElement("p");
+    received.textContent = `Received: ${new Date(card.received_at).toLocaleString()}`;
+    metadata.append(sender, recipients, received);
     const summary = document.createElement("p");
+    summary.className = "email-body";
     summary.textContent = card.summary;
     const citation = document.createElement("div");
     citation.className = "citation";
     citation.textContent = `Cited evidence · message ${card.citations[0].source_id}`;
-    dialog.append(closeButton, label, heading, summary, citation);
+    dialog.append(closeButton, label, heading, metadata, summary, citation);
 
     const briefButton = document.createElement("button");
     briefButton.className = "secondary";

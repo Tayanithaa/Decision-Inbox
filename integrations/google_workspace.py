@@ -352,7 +352,7 @@ class GoogleWorkspace:
 
     def create_draft(
         self,
-        thread_id: str,
+        thread_id: str | None,
         to: str,
         subject: str,
         body: str,
@@ -378,7 +378,12 @@ class GoogleWorkspace:
                 .drafts()
                 .create(
                     userId="me",
-                    body={"message": {"threadId": thread_id, "raw": raw_message}},
+                    body={
+                        "message": {
+                            **({"threadId": thread_id} if thread_id else {}),
+                            "raw": raw_message,
+                        }
+                    },
                 )
                 .execute()
             )

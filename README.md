@@ -16,7 +16,7 @@ Copy-Item .env.example .env
 uvicorn gateway.app:app --reload --env-file .env
 ```
 
-Open [http://localhost:8000](http://localhost:8000), connect the Google account, and choose **Sync Gmail**. The first page contains five ranked messages; **Show next 10** reads the next stored ranks without rescoring. **Load calendar** reads the next 30 days of events. Open an email card to view its source, request a local Ollama brief, or propose a draft reply or calendar event. The action queue shows the exact payload before approval.
+Open [http://localhost:8000](http://localhost:8000), connect the Google account, and choose **Sync Gmail**. The first page contains five ranked messages; **Show next 10** reads the next stored ranks without rescoring. Choose **Open full email** to read the message and headers. **New email draft** and **Plan event** are available from the main controls; replies can also be drafted from an email. The action queue shows the exact payload before approval.
 
 ## Google OAuth setup
 
@@ -28,7 +28,7 @@ Open [http://localhost:8000](http://localhost:8000), connect the Google account,
 
 The initial Gmail sync reads the configured `GMAIL_SYNC_QUERY` (defaults to `in:inbox`) and stores its history ID. Later syncs use Gmail history to fetch changed messages. Previously stored non-Gmail/legacy rows are not included in the live feed. Calendar reads default to the coming 30 days.
 
-Draft replies and calendar events are only created from an explicitly approved queue item. Gmail drafts are never sent. Calendar events use `sendUpdates=none`, so event creation does not send attendee invitations. Sending and deleting email are not supported. Each proposed, approved, rejected, and executed action is recorded in the local audit log.
+New email drafts, reply drafts, and calendar events are only created from an explicitly approved queue item. Gmail drafts are never sent. Calendar events use `sendUpdates=none`, so event creation does not send attendee invitations. Sending and deleting email are not supported. Each proposed, approved, rejected, and executed action is recorded in the local audit log.
 
 ## Ollama setup
 
@@ -58,7 +58,7 @@ python -m pytest
 - `GET /cards/{message_id}/brief` returns a local Ollama brief with exact, source-verified quotes.
 - `GET /calendar/events` reads upcoming events from the primary calendar.
 - `GET /actions?status=proposed` lists actions awaiting approval.
-- `POST /actions` proposes a `draft_reply` or `calendar_event`.
+- `POST /actions` proposes an `email_draft`, `draft_reply`, or `calendar_event`.
 - `POST /actions/{id}/approve` records approval; `POST /actions/{id}/execute` performs the approved write.
 - `POST /actions/{id}/reject` rejects a proposal.
 - `GET /audit` returns the local action audit history.

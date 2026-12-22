@@ -40,6 +40,8 @@ h2 { font-family: Georgia, serif; font-size: 32px; font-weight: 500; letter-spac
 .rank { color: #9aa69f; font: 16px Georgia, serif; padding-top: 2px; }
 .item-title { color: var(--ink); font-size: 15px; font-weight: 600; text-decoration: none; }
 .item-title:hover { color: var(--green); }
+.open-message { display: block; border: 0; background: none; padding: 5px 0 0; color: var(--green); font-size: 11px; font-weight: 600; }
+.open-message:hover { text-decoration: underline; }
 .reason { color: var(--muted); font-size: 12px; line-height: 1.6; margin: 7px 0 0; }
 .score { justify-self: end; border-radius: 20px; background: var(--pale); color: var(--green); font-size: 11px; font-weight: 700; padding: 6px 9px; }
 .empty { padding: 27px 0; color: var(--muted); font-size: 13px; }
@@ -51,6 +53,17 @@ section[hidden] { display: none; }
 .action-row .reason { white-space: pre-wrap; overflow-wrap: anywhere; }
 .action-controls { display: flex; gap: 8px; flex-wrap: wrap; }
 .action-controls button { padding: 9px 12px; }
+.email-metadata { padding: 10px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.email-metadata p { margin: 4px 0; font-size: 12px; }
+dialog .email-body { max-height: 45vh; overflow: auto; overflow-wrap: anywhere; padding: 16px 0; white-space: pre-wrap; color: var(--ink); }
+dialog { width: min(820px, calc(100% - 32px)); max-height: 90vh; overflow-y: auto; }
+dialog textarea, dialog input { display: block; }
+dialog textarea:focus, dialog input:focus { outline: 2px solid #8eae98; border-color: var(--green); }
+dialog .primary, dialog .secondary { margin-top: 10px; }
+dialog ul { color: #53625a; font-size: 13px; line-height: 1.7; padding-left: 22px; }
+dialog .citation { overflow-wrap: anywhere; }
+.action-row .item-title { display: block; }
+.action-row .reason { max-width: 62ch; }
 dialog textarea, dialog input { width: 100%; border: 1px solid var(--line); border-radius: 4px; padding: 10px; font: inherit; margin: 6px 0 12px; }
 dialog textarea { min-height: 120px; resize: vertical; }
 dialog label { display: block; color: var(--muted); font-size: 12px; margin-top: 12px; }
@@ -58,7 +71,7 @@ dialog h4 { margin: 24px 0 4px; font-size: 13px; }
 dialog .form-error { color: #a53a35; font-size: 12px; }
 footer { display: flex; justify-content: space-between; border-top: 1px solid var(--line); padding: 20px 0 28px; color: var(--muted); font-size: 10px; letter-spacing: .04em; }
 footer span:first-child { font-weight: 700; letter-spacing: .12em; color: var(--green); }
-dialog { max-width: min(600px, calc(100% - 32px)); border: 1px solid var(--line); border-radius: 8px; padding: 28px; color: var(--ink); }
+dialog { border: 1px solid var(--line); border-radius: 8px; padding: 28px; color: var(--ink); }
 dialog::backdrop { background: #15241db3; }
 dialog h3 { font: 500 25px Georgia, serif; margin: 0 35px 20px 0; }
 dialog p { white-space: pre-wrap; color: #53625a; font-size: 14px; line-height: 1.8; }
