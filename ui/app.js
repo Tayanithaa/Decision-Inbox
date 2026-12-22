@@ -1,6 +1,10 @@
 const feedElement = document.querySelector("#feed");
 const statusElement = document.querySelector("#status");
 const countElement = document.querySelector("#count");
+const dateFilterStatus = document.querySelector("#date-filter-status");
+const clearDateFilterButton = document.querySelector("#clear-date-filter");
+const dateFilterForm = document.querySelector("#date-filter-form");
+const receivedDateInput = document.querySelector("#received-date");
 const nextButton = document.querySelector("#next-button");
 const syncButton = document.querySelector("#sync-button");
 const connectButton = document.querySelector("#connect-button");
@@ -16,9 +20,55 @@ const actionsCountElement = document.querySelector("#actions-count");
 let canWriteGoogle = false;
 let nextCursor = null;
 let shownCount = 0;
+let selectedReceivedOn = null;
+let selectedTimezoneOffset = 0;
+
+function localDateKey(value) {
+  const date = new Date(value);
+  return [
+    date.getFullYear(),
+    String(date.getMonth() + 1).padStart(2, "0"),
+    String(date.getDate()).padStart(2, "0"),
+  ].join("-");
+}
+
+function formatDateKey(value) {
+  const [year, month, day] = value.split("-").map(Number);
+  return new Date(year, month - 1, day).toLocaleDateString();
+}
+
+function updateDateFilterStatus() {
+  const active = selectedReceivedOn !== null;
+  dateFilterStatus.hidden = !active;
+  clearDateFilterButton.hidden = !active;
+  dateFilterStatus.textContent = active
+    ? `Received ${formatDateKey(selectedReceivedOn)}`
+    : "";
+}
+
+async function applyReceivedDate(dateKey, timezoneOffset) {
+  selectedReceivedOn = dateKey;
+  selectedTimezoneOffset = timezoneOffset;
+  shownCount = 0;
+  try {
+    await loadPage(0, false);
+    statusElement.textContent =
+      `Showing inbox mail received on ${formatDateKey(selectedReceivedOn)}.`;
+  } catch (error) {
+    statusElement.textContent = error.message;
+  }
+}
 
 function renderItems(items, append) {
   if (!append) feedElement.replaceChildren();
+  if (!append && items.length === 0) {
+    const empty = document.createElement("div");
+    empty.className = "empty";
+    empty.textContent = selectedReceivedOn
+      ? `No inbox mail received on ${formatDateKey(selectedReceivedOn)}.`
+      : "No inbox mail to show. Sync Gmail to refresh your inbox.";
+    feedElement.append(empty);
+  }
   for (const item of items) {
     const row = document.createElement("article");
     row.className = "item";
@@ -36,10 +86,21 @@ function renderItems(items, append) {
     openMessage.className = "open-message";
     openMessage.dataset.message = item.message_id;
     openMessage.textContent = "Open full email →";
+    const receivedAt = new Date(item.received_at);
+    const dateButton = document.createElement("button");
+    dateButton.className = "mail-date";
+    dateButton.dataset.receivedOn = localDateKey(item.received_at);
+    dateButton.dataset.timezoneOffset = String(receivedAt.getTimezoneOffset());
+    dateButton.textContent = receivedAt.toLocaleDateString();
+    dateButton.title = `Show inbox mail received on ${dateButton.textContent}`;
+    dateButton.setAttribute(
+      "aria-label",
+      `Show mail received on ${dateButton.textContent}`,
+    );
     const reason = document.createElement("p");
     reason.className = "reason";
     reason.textContent = item.reason;
-    content.append(title, openMessage, reason);
+    content.append(title, dateButton, openMessage, reason);
 
     const score = document.createElement("span");
     score.className = "score";
@@ -53,11 +114,17 @@ function renderItems(items, append) {
 }
 
 async function loadPage(cursor, append) {
-  const response = await fetch(`/feed?cursor=${cursor}`);
+  const params = new URLSearchParams({ cursor: String(cursor) });
+  if (selectedReceivedOn) {
+    params.set("received_on", selectedReceivedOn);
+    params.set("timezone_offset_minutes", String(selectedTimezoneOffset));
+  }
+  const response = await fetch(`/feed?${params}`);
   if (!response.ok) throw new Error("Could not load ranked feed.");
   const page = await response.json();
   nextCursor = page.next_cursor;
   renderItems(page.items, append);
+  updateDateFilterStatus();
 }
 
 async function proposeAction(payload) {
@@ -369,6 +436,33 @@ nextButton.addEventListener("click", async () => {
   }
 });
 
+clearDateFilterButton.addEventListener("click", async () => {
+  selectedReceivedOn = null;
+  selectedTimezoneOffset = 0;
+  receivedDateInput.value = "";
+  shownCount = 0;
+  try {
+    await loadPage(0, false);
+    statusElement.textContent = "Showing all inbox dates.";
+  } catch (error) {
+    statusElement.textContent = error.message;
+  }
+});
+
+dateFilterForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  if (!receivedDateInput.value) {
+    statusElement.textContent = "Choose a date to filter the inbox.";
+    return;
+  }
+  const [year, month, day] = receivedDateInput.value.split("-").map(Number);
+  const localDate = new Date(year, month - 1, day, 12);
+  await applyReceivedDate(
+    receivedDateInput.value,
+    localDate.getTimezoneOffset(),
+  );
+});
+
 actionsElement.addEventListener("click", async (event) => {
   const button = event.target.closest("[data-approve], [data-reject], [data-execute]");
   if (!button) return;
@@ -474,6 +568,16 @@ eventProposalButton.addEventListener("click", () => {
 updateGoogleConnection();
 
 feedElement.addEventListener("click", async (event) => {
+  const dateButton = event.target.closest("[data-received-on]");
+  if (dateButton) {
+    event.preventDefault();
+    receivedDateInput.value = dateButton.dataset.receivedOn;
+    await applyReceivedDate(
+      dateButton.dataset.receivedOn,
+      Number(dateButton.dataset.timezoneOffset),
+    );
+    return;
+  }
   const link = event.target.closest("[data-message]");
   if (!link) return;
   event.preventDefault();

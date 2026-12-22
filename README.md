@@ -16,7 +16,7 @@ Copy-Item .env.example .env
 uvicorn gateway.app:app --reload --env-file .env
 ```
 
-Open [http://localhost:8000](http://localhost:8000), connect the Google account, and choose **Sync Gmail**. The first page contains five ranked messages; **Show next 10** reads the next stored ranks without rescoring. Choose **Open full email** to read the message and headers. **New email draft** and **Plan event** are available from the main controls; replies can also be drafted from an email. The action queue shows the exact payload before approval.
+Open [http://localhost:8000](http://localhost:8000), connect the Google account, and choose **Sync Gmail**. The first page contains five ranked messages; **Show next 10** reads the next stored ranks without rescoring. Use the date picker above the Priority Queue and choose **Show mail** to filter to a local calendar date; clicking an email's received date applies that date as a shortcut. Choose **Clear date** to return to all mail. Choose **Open full email** to read the message and headers. **New email draft** and **Plan event** are available from the main controls; replies can also be drafted from an email. The action queue shows the exact payload before approval.
 
 From an email's full view, choose **Run agent workflow** to run Guardian,
 Triage, Context, Decision, and Action recommendation stages. This is on-demand
@@ -60,6 +60,7 @@ python -m pytest
 - `POST /sync` incrementally syncs the connected Gmail inbox and ranks messages.
 - `GET /feed?cursor=0` returns the first five ranked items.
 - `GET /feed?cursor=5` returns the next ten.
+- `GET /feed?received_on=2026-12-22&timezone_offset_minutes=-330` filters mail to a local calendar date; the offset is minutes from the browser's local timezone.
 - `GET /cards/{message_id}` returns the source email as cited evidence.
 - `GET /cards/{message_id}/brief` returns a local Ollama brief with exact, source-verified quotes.
 - `POST /cards/{message_id}/workflow` runs the on-demand Guardian → Triage → Context → Decision → Action recommendation pipeline.

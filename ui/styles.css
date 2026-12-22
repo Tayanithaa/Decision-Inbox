@@ -33,6 +33,15 @@ button { font: inherit; cursor: pointer; }
 .feed-section { padding: 30px 0 65px; border-top: 1px solid var(--line); }
 .section-heading { display: flex; align-items: end; justify-content: space-between; margin-bottom: 20px; }
 .section-heading .eyebrow { margin-bottom: 8px; }
+.feed-controls { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; justify-content: end; }
+.date-filter-status { color: var(--green); font-size: 11px; }
+.clear-filter { border: 0; background: none; padding: 4px; color: var(--muted); font: inherit; font-size: 11px; text-decoration: underline; cursor: pointer; }
+.clear-filter:hover { color: var(--green); }
+.date-picker-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: -4px 0 18px; }
+.date-picker-row label { color: var(--muted); font-size: 12px; }
+.date-picker-row input { min-height: 40px; border: 1px solid var(--line); border-radius: 4px; background: white; color: var(--ink); font: inherit; font-size: 13px; padding: 8px 10px; }
+.date-picker-row input:focus { outline: 2px solid #8eae98; border-color: var(--green); }
+.date-picker-row button { padding: 10px 14px; }
 h2 { font-family: Georgia, serif; font-size: 32px; font-weight: 500; letter-spacing: -.025em; margin: 0; }
 .count { padding-bottom: 6px; }
 .feed { border-top: 1px solid var(--line); }
@@ -40,6 +49,8 @@ h2 { font-family: Georgia, serif; font-size: 32px; font-weight: 500; letter-spac
 .rank { color: #9aa69f; font: 16px Georgia, serif; padding-top: 2px; }
 .item-title { color: var(--ink); font-size: 15px; font-weight: 600; text-decoration: none; }
 .item-title:hover { color: var(--green); }
+.mail-date { display: inline-block; margin: 5px 8px 0 0; padding: 0; border: 0; background: none; color: var(--muted); font-size: 11px; cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
+.mail-date:hover { color: var(--green); }
 .open-message { display: block; border: 0; background: none; padding: 5px 0 0; color: var(--green); font-size: 11px; font-weight: 600; }
 .open-message:hover { text-decoration: underline; }
 .reason { color: var(--muted); font-size: 12px; line-height: 1.6; margin: 7px 0 0; }

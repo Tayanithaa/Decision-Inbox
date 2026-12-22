@@ -28,8 +28,17 @@
       <section class="feed-section">
         <div class="section-heading">
           <div><p class="eyebrow">PRIORITY QUEUE</p><h2>Decisions for you</h2></div>
-          <span id="count" class="count">0 items</span>
+          <div class="feed-controls">
+            <span id="date-filter-status" class="date-filter-status" hidden></span>
+            <button id="clear-date-filter" class="clear-filter" hidden>Clear date</button>
+            <span id="count" class="count">0 items</span>
+          </div>
         </div>
+        <form id="date-filter-form" class="date-picker-row">
+          <label for="received-date">Filter mail by date</label>
+          <input id="received-date" name="received-date" type="date">
+          <button class="secondary" type="submit">Show mail</button>
+        </form>
         <div id="feed" class="feed">
           <div class="empty">Connect your Google account, then sync your inbox.</div>
         </div>

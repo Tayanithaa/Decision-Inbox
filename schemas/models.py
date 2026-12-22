@@ -36,6 +36,7 @@ class FeedItem(BaseModel):
     rank: int
     message_id: str
     title: str
+    received_at: datetime
     reason: str
     score: float
     card_status: Literal["pending", "ready", "generating", "failed"]

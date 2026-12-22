@@ -6,6 +6,7 @@ import os
 import re
 import sqlite3
 from email.utils import parseaddr
+from datetime import date as Date
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Annotated, Any, Protocol
@@ -791,6 +792,8 @@ def create_app(
     def get_feed(
         cursor: Annotated[int, Query(ge=0)] = 0,
         limit: Annotated[int | None, Query(ge=1, le=10)] = None,
+        received_on: Date | None = None,
+        timezone_offset_minutes: Annotated[int, Query(ge=-840, le=840)] = 0,
     ) -> FeedResponse:
         page_size = 5 if cursor == 0 else 10
         if limit is not None and limit != page_size:
@@ -798,16 +801,25 @@ def create_app(
                 status_code=422,
                 detail=f"Page size must be {page_size} for cursor {cursor}",
             )
+        date_filter = ""
+        parameters: list[object] = [cursor]
+        if received_on is not None:
+            local_time_modifier = f"{-timezone_offset_minutes:+d} minutes"
+            date_filter = "AND date(m.received_at, ?) = ?"
+            parameters.extend([local_time_modifier, received_on.isoformat()])
+        parameters.append(page_size + 1)
         rows = connection.execute(
-            """
-            SELECT r.rank, m.id, m.subject, m.guardian_verdict, r.reason, r.score
+            f"""
+            SELECT r.rank, m.id, m.subject, m.received_at,
+                   m.guardian_verdict, r.reason, r.score
             FROM rankings AS r
             JOIN messages AS m ON m.id = r.message_id
             WHERE m.source = 'gmail' AND m.guardian_verdict != 'blocked' AND r.rank > ?
+              {date_filter}
             ORDER BY r.rank
             LIMIT ?
             """,
-            (cursor, page_size + 1),
+            parameters,
         ).fetchall()
         has_more = len(rows) > page_size
         page_rows = rows[:page_size]
@@ -816,6 +828,7 @@ def create_app(
                 rank=row["rank"],
                 message_id=row["id"],
                 title=row["subject"],
+                received_at=row["received_at"],
                 reason=row["reason"],
                 score=row["score"],
                 card_status="ready",

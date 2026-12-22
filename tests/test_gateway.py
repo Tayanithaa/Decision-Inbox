@@ -184,6 +184,55 @@ def test_sync_and_stored_feed_pagination(tmp_path) -> None:
     assert second_page.json()["next_cursor"] == 15
 
 
+def test_feed_can_filter_by_received_date_without_breaking_pagination(tmp_path) -> None:
+    received_at = datetime(2026, 12, 1, 9, tzinfo=timezone.utc)
+    emails = [
+        email.model_copy(update={"received_at": received_at})
+        for email in build_emails(6)
+    ]
+    workspace = FakeGoogleWorkspace(tmp_path / "token.json", emails)
+    client = TestClient(create_app(tmp_path / "test.sqlite3", workspace))
+    client.post("/sync")
+
+    first_page = client.get(
+        "/feed?received_on=2026-12-01&timezone_offset_minutes=-330"
+    )
+    second_page = client.get(
+        "/feed?cursor=5&received_on=2026-12-01&timezone_offset_minutes=-330"
+    )
+
+    assert first_page.status_code == 200
+    assert len(first_page.json()["items"]) == 5
+    assert first_page.json()["next_cursor"] == 5
+    assert second_page.status_code == 200
+    assert len(second_page.json()["items"]) == 1
+    assert second_page.json()["items"][0]["received_at"] == "2026-12-01T09:00:00Z"
+
+
+def test_feed_date_filter_respects_local_timezone_boundary(tmp_path) -> None:
+    email = EmailMessage(
+        id="late-utc-message",
+        thread_id="thread-late",
+        sender="sender@example.test",
+        recipients=["user@example.test"],
+        subject="Message near midnight UTC",
+        body_text="This arrived on the next local date.",
+        received_at=datetime(2026, 12, 1, 22, tzinfo=timezone.utc),
+    )
+    workspace = FakeGoogleWorkspace(tmp_path / "token.json", [email])
+    client = TestClient(create_app(tmp_path / "test.sqlite3", workspace))
+    client.post("/sync")
+
+    response = client.get(
+        "/feed?received_on=2026-12-02&timezone_offset_minutes=-330"
+    )
+
+    assert response.status_code == 200
+    assert [item["message_id"] for item in response.json()["items"]] == [
+        "late-utc-message"
+    ]
+
+
 def test_message_card_returns_full_mail_headers_and_body(tmp_path) -> None:
     workspace = FakeGoogleWorkspace(tmp_path / "token.json", build_emails(1))
     client = TestClient(create_app(tmp_path / "test.sqlite3", workspace))
