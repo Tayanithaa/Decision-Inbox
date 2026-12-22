@@ -303,9 +303,9 @@ class GoogleWorkspace:
         return EmailMessage(
             id=message["id"],
             thread_id=message.get("threadId", message["id"]),
-            sender=headers.get("from", "unknown sender"),
+            sender=headers.get("from") or "unknown sender",
             recipients=_split_recipients(headers.get("to", "")),
-            subject=headers.get("subject", "(no subject)"),
+            subject=headers.get("subject") or "(no subject)",
             body_text=_message_body(payload),
             received_at=received_at,
         )

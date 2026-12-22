@@ -58,6 +58,27 @@ def test_recipients_and_all_day_events_are_normalized() -> None:
     assert event.start == datetime(2026, 12, 25, tzinfo=timezone.utc)
 
 
+def test_gmail_message_with_blank_subject_uses_safe_display_fallback() -> None:
+    gmail = Mock()
+    gmail.users.return_value.messages.return_value.get.return_value.execute.return_value = {
+        "id": "message-1",
+        "threadId": "thread-1",
+        "internalDate": "1790000000000",
+        "payload": {
+            "headers": [
+                {"name": "From", "value": ""},
+                {"name": "Subject", "value": ""},
+            ]
+        },
+    }
+
+    email = GoogleWorkspace()._get_message(gmail, "message-1")
+
+    assert email.subject == "(no subject)"
+    assert email.sender == "unknown sender"
+    assert email.body_text == ""
+
+
 def test_workspace_requires_write_scope_before_creating_drafts(tmp_path) -> None:
     workspace = GoogleWorkspace()
     workspace.token_path = tmp_path / "token.json"
