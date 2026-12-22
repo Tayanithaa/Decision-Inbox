@@ -12,4 +12,9 @@
 
 ## Current implementation boundary
 
-The first thin slice is a local FastAPI service, SQLite ranking store, deterministic priority scorer, and browser UI. Gmail OAuth, A2A, MCP, hosted models, RAG, approval execution, and production observability are not implemented yet.
+The local FastAPI service supports Gmail OAuth and sync, Calendar reads, an
+on-demand in-process multi-agent workflow using local Ollama, and approval-gated
+Gmail draft/Calendar event creation. The persisted inbox ranking is still
+deterministic. Distributed A2A agent discovery, MCP servers, semantic RAG,
+multi-user production controls, and production observability are not
+implemented yet.

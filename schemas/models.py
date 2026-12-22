@@ -135,6 +135,7 @@ class Citation(BaseModel):
 class OllamaAnalysis(BaseModel):
     summary: str = Field(min_length=1, max_length=2000)
     reply_needed: bool
+    priority: Literal["urgent", "high", "normal", "low"] = "normal"
     action_items: list[str] = Field(default_factory=list, max_length=10)
     due_dates: list[str] = Field(default_factory=list, max_length=10)
     evidence_indices: list[int] = Field(min_length=1, max_length=5)
@@ -143,9 +144,52 @@ class OllamaAnalysis(BaseModel):
 class MailBrief(BaseModel):
     summary: str
     reply_needed: bool
+    priority: Literal["urgent", "high", "normal", "low"] = "normal"
     action_items: list[str]
     due_dates: list[str]
     citations: list[Citation]
+
+
+class GuardianAssessment(BaseModel):
+    verdict: Literal["clean", "blocked"]
+    reasons: list[str] = Field(default_factory=list)
+
+
+class OllamaDecisionAnalysis(BaseModel):
+    recommendation: str = Field(min_length=1, max_length=2000)
+    options: list[str] = Field(default_factory=list, max_length=5)
+    suggested_action: Literal["none", "draft_reply", "calendar_event"]
+    confidence: float = Field(ge=0, le=1)
+    evidence_indices: list[int] = Field(min_length=1, max_length=5)
+
+
+class DecisionAnalysis(BaseModel):
+    recommendation: str
+    options: list[str]
+    suggested_action: Literal["none", "draft_reply", "calendar_event"]
+    confidence: float
+    citations: list[Citation]
+
+
+class ActionRecommendation(BaseModel):
+    type: Literal["none", "draft_reply", "calendar_event"]
+    rationale: str
+    approval_required: bool = True
+
+
+class AgentStage(BaseModel):
+    name: Literal["guardian", "triage", "context", "decision", "action"]
+    status: Literal["completed", "blocked"]
+
+
+class AgentWorkflowResponse(BaseModel):
+    message_id: str
+    guardian: GuardianAssessment
+    triage: MailBrief | None = None
+    context: list[Citation] = Field(default_factory=list)
+    decision: DecisionAnalysis | None = None
+    action: ActionRecommendation
+    stages: list[AgentStage]
 
 
 class DecisionCard(BaseModel):

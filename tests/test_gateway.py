@@ -7,7 +7,15 @@ from oauthlib.oauth2 import InvalidGrantError
 
 from gateway.app import create_app
 from integrations.google_workspace import GmailInboxChanges
-from schemas.models import CalendarEvent, EmailMessage, MailBrief
+from schemas.models import (
+    ActionRecommendation,
+    AgentStage,
+    AgentWorkflowResponse,
+    CalendarEvent,
+    EmailMessage,
+    GuardianAssessment,
+    MailBrief,
+)
 
 
 class FakeGoogleWorkspace:
@@ -92,6 +100,30 @@ class FakeOllama:
             action_items=["Review the request"],
             due_dates=["Friday"],
             citations=[{"source_id": email.id, "quote": "by Friday"}],
+        )
+
+
+class FakeWorkflowRunner:
+    def __init__(self) -> None:
+        self.message_ids = []
+
+    def run(self, connection: sqlite3.Connection, email: EmailMessage):
+        connection.execute("SELECT 1").fetchone()
+        self.message_ids.append(email.id)
+        return AgentWorkflowResponse(
+            message_id=email.id,
+            guardian=GuardianAssessment(verdict="clean"),
+            action=ActionRecommendation(
+                type="draft_reply",
+                rationale="A reply may be useful.",
+            ),
+            stages=[
+                AgentStage(name="guardian", status="completed"),
+                AgentStage(name="triage", status="completed"),
+                AgentStage(name="context", status="completed"),
+                AgentStage(name="decision", status="completed"),
+                AgentStage(name="action", status="completed"),
+            ],
         )
 
 
@@ -537,6 +569,32 @@ def test_mail_brief_uses_ollama_and_returns_source_citations(tmp_path) -> None:
         {"source_id": "message-0", "quote": "by Friday"}
     ]
     assert ollama.message_ids == ["message-0"]
+
+
+def test_agent_workflow_endpoint_runs_for_a_clean_gmail_message(tmp_path) -> None:
+    workspace = FakeGoogleWorkspace(tmp_path / "token.json", build_emails(1))
+    workflow = FakeWorkflowRunner()
+    client = TestClient(
+        create_app(
+            tmp_path / "test.sqlite3",
+            workspace,
+            workflow_runner=workflow,
+        )
+    )
+    client.post("/sync")
+
+    response = client.post("/cards/message-0/workflow")
+
+    assert response.status_code == 200
+    assert [stage["name"] for stage in response.json()["stages"]] == [
+        "guardian",
+        "triage",
+        "context",
+        "decision",
+        "action",
+    ]
+    assert response.json()["action"]["approval_required"] is True
+    assert workflow.message_ids == ["message-0"]
 
 
 def test_blocked_email_is_never_sent_to_ollama(tmp_path) -> None:

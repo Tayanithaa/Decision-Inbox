@@ -560,6 +560,108 @@ feedElement.addEventListener("click", async (event) => {
       }
     });
     dialog.append(briefButton, briefOutput);
+
+    const workflowHeading = document.createElement("h4");
+    workflowHeading.textContent = "Multi-agent decision workflow";
+    const workflowDescription = document.createElement("p");
+    workflowDescription.className = "reason";
+    workflowDescription.textContent =
+      "Guardian → Triage → Thread context → Decision → Action recommendation. This workflow does not create drafts or calendar events.";
+    const workflowButton = document.createElement("button");
+    workflowButton.className = "secondary";
+    workflowButton.textContent = "Run agent workflow";
+    const workflowOutput = document.createElement("div");
+    workflowOutput.setAttribute("aria-live", "polite");
+    dialog.append(
+      workflowHeading,
+      workflowDescription,
+      workflowButton,
+      workflowOutput,
+    );
+    workflowButton.addEventListener("click", async () => {
+      workflowButton.disabled = true;
+      workflowButton.textContent = "Agents are analyzing…";
+      workflowOutput.replaceChildren();
+      try {
+        const workflowResponse = await fetch(
+          `/cards/${encodeURIComponent(card.message_id)}/workflow`,
+          { method: "POST" },
+        );
+        if (!workflowResponse.ok) {
+          const error = await workflowResponse.json();
+          throw new Error(error.detail || "Agent workflow could not be completed.");
+        }
+        const result = await workflowResponse.json();
+        const stageList = document.createElement("p");
+        stageList.className = "citation";
+        stageList.textContent = result.stages
+          .map((stage) => `${stage.name}: ${stage.status}`)
+          .join(" · ");
+        workflowOutput.append(stageList);
+        if (result.guardian.verdict === "blocked") {
+          const blocked = document.createElement("p");
+          blocked.className = "form-error";
+          blocked.textContent = "Guardian blocked this analysis. No action was recommended.";
+          workflowOutput.append(blocked);
+          return;
+        }
+        if (result.triage) {
+          const triage = document.createElement("p");
+          triage.textContent =
+            `Triage · ${result.triage.priority} priority · ` +
+            `${result.triage.reply_needed ? "reply likely needed" : "no reply identified"}: ` +
+            result.triage.summary;
+          workflowOutput.append(triage);
+          for (const [headingText, values] of [
+            ["Triage action items", result.triage.action_items],
+            ["Triage dates", result.triage.due_dates],
+          ]) {
+            if (!values.length) continue;
+            const heading = document.createElement("strong");
+            heading.textContent = headingText;
+            const list = document.createElement("ul");
+            for (const value of values) {
+              const item = document.createElement("li");
+              item.textContent = value;
+              list.append(item);
+            }
+            workflowOutput.append(heading, list);
+          }
+        }
+        if (result.decision) {
+          const recommendation = document.createElement("p");
+          recommendation.textContent =
+            `Decision · ${result.decision.recommendation} ` +
+            `(confidence ${Math.round(result.decision.confidence * 100)}%)`;
+          workflowOutput.append(recommendation);
+          if (result.decision.options.length) {
+            const options = document.createElement("ul");
+            for (const value of result.decision.options) {
+              const item = document.createElement("li");
+              item.textContent = value;
+              options.append(item);
+            }
+            workflowOutput.append(options);
+          }
+          const evidence = document.createElement("div");
+          evidence.className = "citation";
+          evidence.textContent = result.decision.citations
+            .map((item) => `${item.source_id}: “${item.quote}”`)
+            .join(" · ");
+          workflowOutput.append(evidence);
+        }
+        const actionRecommendation = document.createElement("p");
+        actionRecommendation.textContent =
+          `Action agent · ${result.action.type}: ${result.action.rationale} ` +
+          (result.action.approval_required ? "User approval is required." : "");
+        workflowOutput.append(actionRecommendation);
+      } catch (error) {
+        workflowOutput.textContent = error.message;
+      } finally {
+        workflowButton.disabled = false;
+        workflowButton.textContent = "Run agent workflow";
+      }
+    });
     addActionForms(dialog, card);
     closeButton.addEventListener("click", () => dialog.close());
     dialog.addEventListener("close", () => dialog.remove());

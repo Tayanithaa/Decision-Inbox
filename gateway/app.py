@@ -23,6 +23,7 @@ from schemas.models import (
     ActionListResponse,
     ActionProposal,
     ActionRecord,
+    AgentWorkflowResponse,
     CalendarEventsResponse,
     DecisionCard,
     EmailMessage,
@@ -44,6 +45,7 @@ from integrations.google_workspace import (
     GoogleWorkspace,
 )
 from integrations.ollama import OllamaClient, OllamaIntegrationError
+from orchestrator.workflow import DecisionInboxWorkflow
 from tools.guardian import inspect_untrusted_text
 from tools.priority_score import priority_score
 
@@ -181,16 +183,26 @@ class OllamaBriefProvider(Protocol):
     def create_brief(self, email: EmailMessage) -> MailBrief: ...
 
 
+class AgentWorkflowProvider(Protocol):
+    def run(
+        self,
+        connection: sqlite3.Connection,
+        email: EmailMessage,
+    ) -> AgentWorkflowResponse: ...
+
+
 def create_app(
     database_path: str | Path | None = None,
     workspace: GoogleWorkspaceProvider | None = None,
     ollama_client: OllamaBriefProvider | None = None,
+    workflow_runner: AgentWorkflowProvider | None = None,
 ) -> FastAPI:
     db_path = database_path or os.getenv("DECISION_INBOX_DB_PATH", str(DEFAULT_DB_PATH))
     connection = connect(db_path)
     initialize(connection)
     google_workspace = workspace or GoogleWorkspace()
     brief_provider = ollama_client or OllamaClient()
+    agent_workflow = workflow_runner or DecisionInboxWorkflow(OllamaClient())
     app = FastAPI(
         title="Decision Inbox",
         description=(
@@ -202,6 +214,7 @@ def create_app(
     app.state.database = connection
     app.state.google_workspace = google_workspace
     app.state.ollama_client = brief_provider
+    app.state.workflow_runner = agent_workflow
     app.state.oauth_flows = {}
     app.mount("/ui", StaticFiles(directory=PROJECT_ROOT / "ui"), name="ui")
 
@@ -863,6 +876,39 @@ def create_app(
             return brief_provider.create_brief(email)
         except OllamaIntegrationError as error:
             raise HTTPException(status_code=503, detail=str(error)) from error
+
+    @app.post(
+        "/cards/{message_id}/workflow",
+        response_model=AgentWorkflowResponse,
+    )
+    def run_agent_workflow(message_id: str) -> AgentWorkflowResponse:
+        row = connection.execute(
+            """
+            SELECT id, thread_id, sender, recipients, subject, body_text, received_at,
+                   guardian_verdict
+            FROM messages WHERE id = ? AND source = 'gmail'
+            """,
+            (message_id,),
+        ).fetchone()
+        if row is None or row["guardian_verdict"] == "blocked":
+            raise HTTPException(status_code=404, detail="Message not found.")
+        email = EmailMessage(
+            id=row["id"],
+            thread_id=row["thread_id"],
+            sender=row["sender"],
+            recipients=json.loads(row["recipients"]),
+            subject=row["subject"],
+            body_text=row["body_text"],
+            received_at=row["received_at"],
+        )
+        try:
+            return agent_workflow.run(connection, email)
+        except OllamaIntegrationError as error:
+            raise HTTPException(status_code=503, detail=str(error)) from error
+        except sqlite3.Error as error:
+            raise HTTPException(
+                status_code=500, detail="Could not retrieve safe email context."
+            ) from error
 
     return app
 

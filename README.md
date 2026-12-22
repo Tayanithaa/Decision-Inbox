@@ -1,6 +1,6 @@
 # Decision Inbox
 
-Decision Inbox turns a busy inbox into a ranked feed of decisions. It connects to a real Google account through user-consented OAuth, syncs Gmail incrementally, reads Calendar events, ranks messages locally, and stores the feed and action history in SQLite. Optional email briefs run through the configured Ollama service and cite exact source text. Email remains untrusted data.
+Decision Inbox turns a busy inbox into a ranked feed of decisions. It connects to a real Google account through user-consented OAuth, syncs Gmail incrementally, reads Calendar events, ranks messages locally, and stores the feed and action history in SQLite. An on-demand in-process agent workflow uses local Ollama for triage and decision recommendations, with same-thread context and source citations. Email remains untrusted data.
 
 ## Run locally
 
@@ -17,6 +17,12 @@ uvicorn gateway.app:app --reload --env-file .env
 ```
 
 Open [http://localhost:8000](http://localhost:8000), connect the Google account, and choose **Sync Gmail**. The first page contains five ranked messages; **Show next 10** reads the next stored ranks without rescoring. Choose **Open full email** to read the message and headers. **New email draft** and **Plan event** are available from the main controls; replies can also be drafted from an email. The action queue shows the exact payload before approval.
+
+From an email's full view, choose **Run agent workflow** to run Guardian,
+Triage, Context, Decision, and Action recommendation stages. This is on-demand
+and analyzes one message plus up to five earlier, non-blocked messages in its
+Gmail thread. It does not update the persisted inbox ranking or create any
+actions. The feed ranking remains deterministic and fast during Gmail sync.
 
 ## Google OAuth setup
 
@@ -56,6 +62,7 @@ python -m pytest
 - `GET /feed?cursor=5` returns the next ten.
 - `GET /cards/{message_id}` returns the source email as cited evidence.
 - `GET /cards/{message_id}/brief` returns a local Ollama brief with exact, source-verified quotes.
+- `POST /cards/{message_id}/workflow` runs the on-demand Guardian → Triage → Context → Decision → Action recommendation pipeline.
 - `GET /calendar/events` reads upcoming events from the primary calendar.
 - `GET /actions?status=proposed` lists actions awaiting approval.
 - `POST /actions` proposes an `email_draft`, `draft_reply`, or `calendar_event`.
@@ -68,6 +75,6 @@ The feed reads rankings persisted during sync. A feed request never calls a mode
 
 ## Repository map
 
-The folders reflect the target architecture in the project specification. The gateway, Google OAuth integration, ranking utility, local Ollama brief, approval-gated actions, schemas, UI, and focused tests form the current phase. Agents, orchestrator, MCP servers, RAG, and evaluation harness remain scaffolds; their presence does not imply live integrations.
+The folders reflect the target architecture in the project specification. The gateway, Google OAuth integration, deterministic ranking, local Ollama, in-process agent workflow, approval-gated actions, schemas, UI, and focused tests are implemented. Distributed A2A orchestration, MCP servers, semantic RAG, and the evaluation harness remain future work; their presence does not imply live integrations.
 
 See [AGENTS.md](AGENTS.md) for safety and contribution rules and [eval/README.md](eval/README.md) for evaluation plans.
